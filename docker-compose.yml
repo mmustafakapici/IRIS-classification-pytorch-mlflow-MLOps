@@ -1,0 +1,93 @@
+services:
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:latest
+    container_name: iris-mlops-mlflow
+    command: >
+      mlflow server
+      --backend-store-uri sqlite:///mlflow/mlflow.db
+      --default-artifact-root /mlflow/artifacts
+      --host 0.0.0.0
+      --port 5000
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow_data:/mlflow
+    networks:
+      - iris-mlops-net
+
+  trainer:
+    build: ./trainer
+    container_name: iris-mlops-trainer
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+    volumes:
+      - mlflow_data:/mlflow
+    depends_on:
+      - mlflow
+    networks:
+      - iris-mlops-net
+
+  api:
+    build: ./api
+    container_name: iris-mlops-api
+    environment:
+      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      - MODEL_NAME=iris_torch
+      - MODEL_STAGE=Production
+    ports:
+      - "8000:8000"
+    volumes:
+      - mlflow_data:/mlflow
+    depends_on:
+      - mlflow
+    networks:
+      - iris-mlops-net
+
+  ui_streamlit:
+    build: ./ui/streamlit
+    container_name: iris-mlops-ui_streamlit
+    ports:
+      - "8501:8501"
+    environment:
+      - API_URL=http://api:8000
+    depends_on:
+      - api
+    networks:
+      - iris-mlops-net
+
+  ui_gradio:
+    build: ./ui/gradio
+    container_name: iris-mlops-ui_gradio
+    ports:
+      - "7860:7860"
+    environment:
+      - API_URL=http://api:8000
+    depends_on:
+      - api
+    networks:
+      - iris-mlops-net
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: iris-mlops-prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    networks:
+      - iris-mlops-net
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: iris-mlops-grafana
+    ports:
+      - "3000:3000"
+    networks:
+      - iris-mlops-net
+
+volumes:
+  mlflow_data:
+
+networks:
+  iris-mlops-net:
+    driver: bridge
